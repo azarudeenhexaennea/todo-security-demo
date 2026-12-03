@@ -65,7 +65,7 @@ jobs:
 
       - name: Run server
         if: matrix.app == 'server'
-        run: npm run dev
+        run: npm run dev &
 
       - name: Check API
         if: matrix.app == 'server'
