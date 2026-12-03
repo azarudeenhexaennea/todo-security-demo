@@ -1,0 +1,80 @@
+name: DEMO CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+# Default permissions are read-only.
+permissions:
+  contents: read
+
+concurrency:
+  group: security-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  # --------------------------------------------------
+  # 1. APPLICATION TESTS AND BUILDS
+  # --------------------------------------------------
+  app-checks:
+    name: Application tests and builds
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [client, server]
+
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Upload npm error log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-error-log-${{ matrix.app }}
+          path: /home/runner/.npm/_logs/
+          if-no-files-found: warn
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build frontend
+        if: matrix.app == 'client'
+        run: npm run build
+
+      - name: Check backend syntax
+        if: matrix.app == 'server'
+        run: npm run check
+
+      - name: Run server
+        run: npm run dev
+
+      - name: Check API
+        run: |
+          for i in {1..10}; do
+            if curl -f http://localhost:3000/api/health; then
+              echo "API is healthy"
+              exit 0
+            fi
+            echo "Waiting for API..."
+            sleep 3
+          done
+          echo "API health check failed"
+          exit 1
